@@ -193,7 +193,12 @@ class SheepDetector private constructor(
             inputSize: Int = if (accurate) 960 else 640,
             scoreThreshold: Float = if (accurate) 0.22f else 0.28f,
         ): SheepDetector? {
-            val model = if (accurate && hasModel(context, ACCURATE_MODEL)) ACCURATE_MODEL else FAST_MODEL
+            // Hassas: ayrı hassas model yoksa fotoğraf modeli (YOLO11s-seg) dedektör olarak da kullanılır.
+            val model = when {
+                accurate && hasModel(context, ACCURATE_MODEL) -> ACCURATE_MODEL
+                accurate && hasModel(context, PhotoCounter.MODEL) -> PhotoCounter.MODEL
+                else -> FAST_MODEL
+            }
             if (!hasModel(context, model)) {
                 Log.e(TAG, "Model bulunamadı: $model")
                 return null
@@ -217,7 +222,7 @@ class SheepDetector private constructor(
                 val bytes = context.assets.open(model).use { it.readBytes() }
                 val session = env.createSession(bytes, opts)
                 val name = session.inputNames.first()
-                val label = meta.optString("label", "YOLO11") + if (model == ACCURATE_MODEL) " · hassas" else " · hızlı"
+                val label = meta.optString("label", "YOLO11") + if (model == FAST_MODEL) " · hızlı" else " · hassas"
                 SheepDetector(env, session, name, sheep, ints("lamb"), inputSize, scoreThreshold, label)
             } catch (e: Throwable) {
                 // Error'lar da (yerel kütüphane yüklenemedi, bellek yetmedi) yakalanır: uygulama çökmesin.

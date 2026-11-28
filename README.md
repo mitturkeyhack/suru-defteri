@@ -4,6 +4,11 @@
 
 ## Özellikler
 
+- **Elde say (fotoğraf):** Telefonu sürüye tut, deklanşöre bas. Fotoğraf yüksek çözünürlükte parça parça incelenir,
+  her koyunun şekli (maske) çıkarılır; yapışık koyunlar bile ayrı sayılır. Peş peşe 3 kare çekip en iyisini seçer.
+  Yanlış şekle dokun → silinir, kaçan koyuna dokun → eklenir, şekle basılı tut → +1 (yapışık koyunlar).
+  Sürü sığmıyorsa "Birkaç kare": parça parça çekilir, toplanır.
+
 - **Otomatik sayım (canlı):** Telefonu geçide tut; telefonda çalışan yapay zekâ koyunları tanır, takip eder ve sarı çizgiyi geçenleri sayar. Geri dönen koyun düşülür.
 - **Videodan sayım:** Çekilmiş videoyu kare kare, daha hassas modelle inceler.
 - **Koyun kartları:** Küpe no, isim, cinsiyet, doğum yılı, anne, durum, notlar, fotoğraf.
@@ -22,3 +27,12 @@
 - Takip ve sayım: `count/Tracker.kt` (`LineCounter`), birim testleriyle doğrulanır.
 - Küpe okuma: ML Kit metin tanıma (uygulamaya gömülü).
 - Kotlin, Jetpack Compose, CameraX, Room.
+
+## Sürüye özel eğitim
+
+```
+python scripts/auto_label.py --src videolar/ --out dataset/      # ön etiketleme (büyük model, parça parça)
+# dataset/onizleme/ altındaki kareleri kontrol et
+python scripts/train.py --data dataset/data.yaml                 # models/koyun.pt üretir
+```
+Sonraki derleme `models/koyun.pt`'yi otomatik kullanır.

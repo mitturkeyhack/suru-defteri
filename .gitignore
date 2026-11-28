@@ -11,3 +11,6 @@ app/src/main/assets/*.onnx
 app/src/main/assets/yolo_meta.json
 /*.onnx
 /*.pt
+dataset/
+egitim/
+runs/

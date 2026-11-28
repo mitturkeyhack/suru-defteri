@@ -58,6 +58,11 @@ fun AppRoot() {
                 HomeScreen(
                     expected = expected,
                     onLiveCount = { nav.navigate("live") },
+                    onPhotoCount = {
+                        PhotoSession.reset()
+                        PhotoSession.multi = false
+                        nav.navigate("photo")
+                    },
                     onVideoCount = { nav.navigate("video") },
                     onCollect = { nav.navigate("collect") },
                     onSheepList = { nav.navigate("sheep") },
@@ -89,6 +94,26 @@ fun AppRoot() {
                 )
             }
             composable("review") { ReviewScreen(onBack = { nav.popBackStack() }) }
+            composable("photo") {
+                PhotoCountScreen(
+                    onBack = { nav.popBackStack() },
+                    onResult = { nav.navigate("photoResult") },
+                )
+            }
+            composable("photoResult") {
+                PhotoResultScreen(
+                    expected = expected,
+                    onMore = {
+                        PhotoSession.multi = true
+                        nav.popBackStack()
+                    },
+                    onRetake = {
+                        PhotoSession.parts.removeLastOrNull()?.result?.image?.recycle()
+                        nav.popBackStack()
+                    },
+                    onDone = { nav.popBackStack("home", inclusive = false) },
+                )
+            }
             composable("collect") { CollectScreen(onBack = { nav.popBackStack() }) }
             composable("sheep") {
                 SheepListScreen(

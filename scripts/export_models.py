@@ -1,11 +1,12 @@
 """
 YOLO11 modellerini uygulamaya koyulacak ONNX biçimine çevirir.
 
-- models/koyun_hizli.pt ve models/koyun.pt varsa (senin sürünle eğitilmiş modeller) onlar kullanılır.
-- Yoksa Ultralytics'in hazır YOLO11n (hızlı) ve YOLO11s (hassas) modelleri kullanılır; bunlar
-  COCO veri setiyle eğitilmiştir ve "sheep" sınıfını tanır.
+- yolo_fast.onnx : canlı sayım (hafif). models/koyun_hizli.pt yoksa YOLO11n.
+- yolo_photo.onnx: fotoğraf sayımı, şekil (maske) çıkarır; videodan sayımda da kullanılır.
+                   models/koyun.pt (YOLO11-seg ile eğitilmiş) yoksa YOLO11s-seg.
+Hazır modeller COCO veri setiyle eğitilmiştir ve "sheep" sınıfını tanır.
 
-Çıktı: app/src/main/assets/yolo_fast.onnx, yolo_accurate.onnx, yolo_meta.json
+Çıktı: app/src/main/assets/yolo_fast.onnx, yolo_photo.onnx, yolo_meta.json
 """
 import json
 import shutil
@@ -37,15 +38,15 @@ def export(weights: str, out_name: str) -> dict:
 
 
 fast_w, fast_custom = pick("koyun_hizli.pt", "yolo11n.pt")
-acc_w, acc_custom = pick("koyun.pt", "yolo11s.pt")
-if fast_custom != acc_custom:
+photo_w, photo_custom = pick("koyun.pt", "yolo11s-seg.pt")
+if fast_custom != photo_custom:
     # Biri özel biri hazır olmasın: sınıflar karışır. Özel olan varsa ikisinde de onu kullan.
-    custom = fast_w if fast_custom else acc_w
-    fast_w = acc_w = custom
-    fast_custom = acc_custom = True
+    custom = fast_w if fast_custom else photo_w
+    fast_w = photo_w = custom
+    fast_custom = photo_custom = True
 
 names = export(fast_w, "yolo_fast.onnx")
-names2 = export(acc_w, "yolo_accurate.onnx")
+names2 = export(photo_w, "yolo_photo.onnx")
 assert names == names2, "İki modelin sınıfları aynı olmalı"
 
 meta = {

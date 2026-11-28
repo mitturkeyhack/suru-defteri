@@ -63,6 +63,7 @@ import com.surudefteri.app.ui.theme.WheatSoft
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.PhotoCamera
 import com.surudefteri.app.ui.theme.Cream
 import com.surudefteri.app.ui.theme.Line
 import com.surudefteri.app.ui.theme.Soil
@@ -76,6 +77,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     expected: Int,
+    onPhotoCount: () -> Unit,
     onLiveCount: () -> Unit,
     onVideoCount: () -> Unit,
     onCollect: () -> Unit,
@@ -114,16 +116,23 @@ fun HomeScreen(
         item { HerdCard(expected, activeCount, counts.firstOrNull(), onEditExpected = { showSettings = true }) }
 
         item {
-            Surface(onClick = onLiveCount, color = Wheat, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(44.dp).background(Color(0xFFF2B866), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, tint = WheatInk)
-                    }
-                    Column {
-                        Text("Sayımı başlat", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = WheatInk)
-                        Text("Ağıl kapısı · telefon sabit", fontSize = 13.sp, color = WheatInk)
-                    }
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModeButton(
+                    icon = Icons.Rounded.PhotoCamera,
+                    title = "Elde say",
+                    subtitle = "Sürüye tut, fotoğrafla",
+                    bg = Wheat, fg = WheatInk, iconBg = Color(0xFFF2B866), sub = WheatInk,
+                    modifier = Modifier.weight(1f),
+                    onClick = onPhotoCount,
+                )
+                ModeButton(
+                    icon = Icons.Rounded.CenterFocusStrong,
+                    title = "Kapıda say",
+                    subtitle = "Çizgi · telefon sabit",
+                    bg = MeadowDark, fg = Cream, iconBg = Color(0xFF2F5A47), sub = Color(0xFFCFE6D6),
+                    modifier = Modifier.weight(1f),
+                    onClick = onLiveCount,
+                )
             }
         }
 
@@ -232,6 +241,25 @@ private fun HerdCard(expected: Int, activeCount: Int, last: CountRecord?, onEdit
 }
 
 @Composable
+private fun ModeButton(
+    icon: ImageVector, title: String, subtitle: String,
+    bg: Color, fg: Color, iconBg: Color, sub: Color,
+    modifier: Modifier, onClick: () -> Unit,
+) {
+    Surface(onClick = onClick, color = bg, shape = RoundedCornerShape(18.dp), modifier = modifier.height(122.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(40.dp).background(iconBg, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = fg)
+            }
+            Column {
+                Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = fg)
+                Text(subtitle, fontSize = 12.sp, color = sub)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ListAction(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
@@ -283,7 +311,7 @@ private fun CountRow(record: CountRecord) {
         Column(Modifier.weight(1f)) {
             Text(formatDate(record.time), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Soil)
             Text(
-                (if (record.method == "video") "Videodan" else "Kapı") +
+                (when (record.method) { "video" -> "Videodan"; "foto" -> "Elde (fotoğraf)"; else -> "Kapı" }) +
                     (if (record.lambs > 0) " · ${record.lambs} kuzu" else "") +
                     (if (record.note.isNotBlank()) " · ${record.note}" else ""),
                 fontSize = 12.sp, color = SoilDim, maxLines = 1,
