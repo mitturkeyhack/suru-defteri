@@ -61,6 +61,16 @@ import com.surudefteri.app.ui.theme.MeadowSoft
 import com.surudefteri.app.ui.theme.Wheat
 import com.surudefteri.app.ui.theme.WheatSoft
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import com.surudefteri.app.ui.theme.Cream
+import com.surudefteri.app.ui.theme.Line
+import com.surudefteri.app.ui.theme.Soil
+import com.surudefteri.app.ui.theme.SoilDim
+import com.surudefteri.app.ui.theme.WheatInk
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -68,6 +78,7 @@ fun HomeScreen(
     expected: Int,
     onLiveCount: () -> Unit,
     onVideoCount: () -> Unit,
+    onCollect: () -> Unit,
     onSheepList: () -> Unit,
     onScan: () -> Unit,
 ) {
@@ -78,67 +89,77 @@ fun HomeScreen(
     val counts by remember { dao.counts() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var showSettings by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<CountRecord?>(null) }
+    val today = remember { SimpleDateFormat("EEEE, d MMMM", Locale("tr")).format(Date()).replaceFirstChar { it.uppercase() } }
 
     LazyColumn(
         Modifier
             .fillMaxSize()
+            .background(Cream)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Sürü Defteri", style = MaterialTheme.typography.headlineMedium)
-                    Text("İnternetsiz sürü takibi", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(today, fontSize = 13.sp, color = SoilDim)
+                    Text("Sürü Defteri", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Soil)
                 }
-                IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, contentDescription = "Ayarlar") }
+                SquareButton(onClick = { showSettings = true }) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Ayarlar", tint = Soil)
+                }
             }
         }
 
         item { HerdCard(expected, activeCount, counts.firstOrNull(), onEditExpected = { showSettings = true }) }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigAction(
-                    icon = Icons.Rounded.Videocam,
-                    title = "Canlı say",
-                    subtitle = "Kamerayı geçide tut",
-                    primary = true,
-                    modifier = Modifier.weight(1f),
-                    onClick = onLiveCount,
-                )
-                BigAction(
-                    icon = Icons.Rounded.VideoLibrary,
-                    title = "Videodan say",
-                    subtitle = "Daha hassas",
-                    primary = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = onVideoCount,
-                )
+            Surface(onClick = onLiveCount, color = Wheat, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.size(44.dp).background(Color(0xFFF2B866), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, tint = WheatInk)
+                    }
+                    Column {
+                        Text("Sayımı başlat", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = WheatInk)
+                        Text("Ağıl kapısı · telefon sabit", fontSize = 13.sp, color = WheatInk)
+                    }
+                }
             }
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SmallAction(Icons.Rounded.Pets, "Koyunlar", if (activeCount > 0) "$activeCount kayıt" else "Kayıt yok", Modifier.weight(1f), onSheepList)
-                SmallAction(Icons.Rounded.QrCodeScanner, "Küpe okut", "Kartı aç / ekle", Modifier.weight(1f), onScan)
+            ListAction(Icons.Rounded.Videocam, "Veri topla", "Eğitim için video kaydet", onCollect)
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SmallAction(Icons.Rounded.VideoLibrary, "Videodan say", Modifier.weight(1f), onVideoCount)
+                SmallAction(Icons.Rounded.Pets, "Koyunlar", Modifier.weight(1f), onSheepList)
+                SmallAction(Icons.Rounded.QrCodeScanner, "Küpe okut", Modifier.weight(1f), onScan)
             }
         }
 
         if (counts.isNotEmpty()) {
             item {
                 Text(
-                    "SAYIM GEÇMİŞİ",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                    "SON SAYIMLAR",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SoilDim,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
             items(counts.take(30), key = { it.id }) { record ->
                 Box(Modifier.combinedClickable(onClick = {}, onLongClick = { deleteTarget = record })) {
                     CountRow(record)
                 }
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                Box(Modifier.size(8.dp).background(Meadow, RoundedCornerShape(50)))
+                Text("YOLO11 · internetsiz çalışıyor", fontSize = 12.sp, color = SoilDim)
             }
         }
     }
@@ -164,116 +185,86 @@ fun HomeScreen(
 
 @Composable
 private fun HerdCard(expected: Int, activeCount: Int, last: CountRecord?, onEditExpected: () -> Unit) {
-    Box(
+    Column(
         Modifier
             .fillMaxWidth()
-            .background(Brush.linearGradient(listOf(Meadow, MeadowDark)), RoundedCornerShape(28.dp))
-            .padding(22.dp),
+            .background(MeadowDark, RoundedCornerShape(20.dp))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("SÜRÜ", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.75f))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    if (expected > 0) "$expected" else "—",
-                    fontSize = 56.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    lineHeight = 56.sp,
-                )
-                Text(
-                    "  koyun",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-            if (expected <= 0) {
-                Text(
-                    "Sürü sayısını gir",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Wheat,
-                    modifier = Modifier.combinedClickableCompat(onEditExpected),
-                )
-            } else {
-                Text(
-                    if (activeCount > 0) "Kartlardaki sürüdeki koyun sayısı" else "Elle girilen sürü sayısı",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f),
-                )
-            }
-            if (last != null) {
-                val diff = last.expected - last.counted
-                Surface(color = Color.White.copy(alpha = 0.12f), shape = RoundedCornerShape(16.dp)) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Son sayım · ${relativeDays(last.time)}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f))
-                            Text(
-                                "${last.counted} / ${last.expected}",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color.White,
-                            )
-                        }
-                        when {
-                            last.expected <= 0 -> Unit
-                            diff == 0 -> Pill("Tam ✓", WheatSoft, MeadowDark)
-                            diff > 0 -> Pill("$diff eksik", Color.White, Alert)
-                            else -> Pill("${-diff} fazla", Color.White, MeadowDark)
-                        }
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Kayıtlı sürü", fontSize = 13.sp, color = Color(0xFFB9CDBF))
+                Text(if (expected > 0) "$expected" else "—", fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Cream, lineHeight = 52.sp)
+                if (expected > 0) {
+                    Text(if (activeCount > 0) "koyun · kartlardan" else "koyun", fontSize = 14.sp, color = Color(0xFFD6E3D9))
+                } else {
+                    Surface(onClick = onEditExpected, color = Color.Transparent) {
+                        Text("Sürü sayısını gir ›", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF2B866))
                     }
                 }
             }
+            if (last != null && last.expected > 0) {
+                val diff = last.expected - last.counted
+                Pill(
+                    when {
+                        diff == 0 -> "Tamam"
+                        diff > 0 -> "$diff eksik"
+                        else -> "${-diff} fazla"
+                    },
+                    if (diff == 0) Color(0xFF2F5A47) else Wheat,
+                    if (diff == 0) Color(0xFFCFE6D6) else WheatInk,
+                )
+            }
+        }
+        if (last != null) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF36574A)))
+            Row {
+                Text("Son sayım", fontSize = 14.sp, color = Color(0xFFB9CDBF), modifier = Modifier.weight(1f))
+                Text(
+                    relativeDays(last.time).replaceFirstChar { it.uppercase() } + " · " +
+                        if (last.expected > 0) "${last.counted} / ${last.expected}" else "${last.counted}",
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Cream,
+                )
+            }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier = this.combinedClickable(onClick = onClick)
-
 @Composable
-private fun BigAction(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    primary: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
+private fun ListAction(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        color = if (primary) Wheat else MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(24.dp),
-        modifier = modifier.height(128.dp),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Line, RoundedCornerShape(18.dp)),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .background(if (primary) Color.White.copy(alpha = 0.55f) else MeadowSoft, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(40.dp).background(MeadowSoft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = MeadowDark)
             }
-            Spacer(Modifier.weight(1f))
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Soil)
+                Text(subtitle, fontSize = 13.sp, color = SoilDim)
+            }
+            Text("›", fontSize = 22.sp, color = SoilDim)
         }
     }
 }
 
 @Composable
-private fun SmallAction(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+private fun SmallAction(icon: ImageVector, title: String, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier,
+        color = Color.White,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.border(1.dp, Line, RoundedCornerShape(16.dp)),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = Meadow)
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Soil)
         }
     }
 }
@@ -281,26 +272,29 @@ private fun SmallAction(icon: ImageVector, title: String, subtitle: String, modi
 @Composable
 private fun CountRow(record: CountRecord) {
     val diff = record.expected - record.counted
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (record.expected > 0) "${record.counted} / ${record.expected}" else "${record.counted} koyun",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    formatDate(record.time) + " · " + if (record.method == "video") "videodan" else "canlı",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            when {
-                record.expected <= 0 -> Unit
-                diff == 0 -> Pill("Tam", MeadowSoft, MeadowDark)
-                diff > 0 -> Pill("$diff eksik", Color(0xFFFBE3E0), Alert)
-                else -> Pill("${-diff} fazla", WheatSoft, MeadowDark)
-            }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White, RoundedCornerShape(16.dp))
+            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(formatDate(record.time), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Soil)
+            Text(
+                (if (record.method == "video") "Videodan" else "Kapı") +
+                    (if (record.lambs > 0) " · ${record.lambs} kuzu" else "") +
+                    (if (record.note.isNotBlank()) " · ${record.note}" else ""),
+                fontSize = 12.sp, color = SoilDim, maxLines = 1,
+            )
         }
+        Text(
+            if (record.expected > 0) "${record.counted} / ${record.expected}" else "${record.counted}",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (record.expected <= 0 || diff == 0) Meadow else Alert,
+        )
     }
 }
 

@@ -20,8 +20,9 @@ android {
         versionName = "0.1.$buildNumber"
 
         // Sadece 64 bit telefon işlemcileri (2019 sonrası neredeyse tüm telefonlar): APK küçük kalsın.
+        // 64 bit ve eski 32 bit telefonlar (Huawei Y6 2019 gibi) için.
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -42,7 +43,7 @@ android {
             signingConfig = signingConfigs.getByName("app")
         }
         release {
-            // Küçültme kapalı: MediaPipe/ML Kit yerel kodu sınıflara isimle eriştiği için
+            // Küçültme kapalı: ONNX Runtime/ML Kit yerel kodu sınıflara isimle eriştiği için
             // küçültme sonrası çökme riski taşıyor. Güvenilirlik boyuttan önemli.
             isMinifyEnabled = false
             isShrinkResources = false
@@ -63,7 +64,7 @@ android {
     }
     androidResources {
         // Yapay zekâ modelleri sıkıştırılmadan paketlenmeli (doğrudan bellekten okunur).
-        noCompress += "tflite"
+        noCompress += listOf("tflite", "onnx")
     }
     lint {
         checkReleaseBuilds = false
@@ -101,9 +102,10 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+    implementation("androidx.camera:camera-video:$camerax")
 
-    // Telefonda çalışan koyun tanıma (internet gerekmez)
-    implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    // Telefonda çalışan koyun tanıma: YOLO11 + ONNX Runtime (internet gerekmez)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     // Küpe numarası okuma (model uygulamanın içinde, internet gerekmez)
     implementation("com.google.mlkit:text-recognition:16.0.1")

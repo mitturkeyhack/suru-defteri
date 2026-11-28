@@ -14,8 +14,8 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.max
 
 /**
- * Çekilmiş bir videodan sayım. Canlıdan daha doğrudur: hassas model kullanılır ve
- * saniyede 10 kare incelenir (telefon yetişmek zorunda değil).
+ * Çekilmiş bir videodan sayım. Canlıdan daha doğrudur: hassas model (YOLO11s, 960) kullanılır ve
+ * saniyede 8 kare incelenir (telefon yetişmek zorunda değil).
  */
 object VideoCounter {
 
@@ -26,7 +26,15 @@ object VideoCounter {
         val tracks: List<TrackView>,
     )
 
-    data class Result(val count: Int, val seen: Int, val durationMs: Long)
+    data class Result(
+        val count: Int,
+        val seen: Int,
+        val durationMs: Long,
+        val lambs: Int,
+        val returned: Int,
+        val moments: List<Moment>,
+        val modelLabel: String,
+    )
 
     suspend fun count(
         context: Context,
@@ -38,6 +46,8 @@ object VideoCounter {
     ): Result? = withContext(Dispatchers.Default) {
         val detector = SheepDetector.create(context, accurate = true, includeSimilar = includeSimilar)
             ?: return@withContext null
+        CountSession.clearMoments(context)
+        val moments = ArrayList<Moment>()
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
@@ -45,7 +55,8 @@ object VideoCounter {
             if (durationMs <= 0) return@withContext null
             val counter = LineCounter(direction.horizontal, direction.forward, linePosition)
 
-            val stepMs = 100L // saniyede 10 kare
+            val stepMs = 125L // saniyede 8 kare
+            val region = SheepDetector.Region.band(direction.horizontal, linePosition)
             var t = 0L
             var lastPercent = -1
             while (t <= durationMs) {
@@ -56,8 +67,12 @@ object VideoCounter {
                     continue
                 }
                 val small = scaleDown(frame, MAX_SIDE)
-                val boxes = detector.detect(small, t)
+                val boxes = detector.detect(small, region)
                 val tracks = counter.update(boxes)
+                for (e in counter.drainEvents()) {
+                    if (!e.uncertain) continue
+                    CountSession.saveMoment(context, small, e, moments.size, t)?.let { moments += it }
+                }
                 val percent = ((t * 100) / durationMs).toInt()
                 if (percent != lastPercent) {
                     lastPercent = percent
@@ -69,7 +84,7 @@ object VideoCounter {
                 t += stepMs
             }
             onProgress(Progress(100, counter.count, null, emptyList()))
-            Result(counter.count, counter.seen, durationMs)
+            Result(counter.count, counter.seen, durationMs, counter.lambs, counter.returned, moments, detector.modelLabel)
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             CrashLog.record(context, "Videodan sayım hatası", e)
@@ -98,7 +113,7 @@ object VideoCounter {
             null
         }
 
-    private const val MAX_SIDE = 960
+    private const val MAX_SIDE = 1280
 
     private fun scaleDown(src: Bitmap, maxSide: Int): Bitmap {
         val longest = max(src.width, src.height)

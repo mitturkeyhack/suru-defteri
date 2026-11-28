@@ -7,3 +7,7 @@ local.properties
 .DS_Store
 captures/
 app/src/main/assets/*.tflite
+app/src/main/assets/*.onnx
+app/src/main/assets/yolo_meta.json
+/*.onnx
+/*.pt

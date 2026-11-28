@@ -8,18 +8,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Açık tema: güneş altında, merada okunaklı olsun. Çayır yeşili + buğday sarısı + krem.
-val Meadow = Color(0xFF2F6B3E)
-val MeadowDark = Color(0xFF1E4A2A)
-val MeadowSoft = Color(0xFFDCEBDD)
-val Wheat = Color(0xFFF2B544)
-val WheatSoft = Color(0xFFFBEBC6)
-val Cream = Color(0xFFF6F1E6)
-val Paper = Color(0xFFFFFCF6)
-val Soil = Color(0xFF3B3226)
-val SoilDim = Color(0xFF7A6E5E)
-val Line = Color(0xFFE6DCC8)
-val Alert = Color(0xFFC0392B)
+// Onaylı tasarım: koyu çayır yeşili + kehribar turuncu + krem. Güneş altında okunaklı.
+val Meadow = Color(0xFF2E6B4F)
+val MeadowDark = Color(0xFF1F3D30)
+val MeadowSoft = Color(0xFFE6EFE8)
+val Wheat = Color(0xFFE08A1E)
+val WheatSoft = Color(0xFFFBE9D2)
+val WheatInk = Color(0xFF1C1306)
+val Cream = Color(0xFFF4F1EA)
+val Paper = Color(0xFFFFFFFF)
+val Soil = Color(0xFF1C2420)
+val SoilDim = Color(0xFF5C665F)
+val Line = Color(0xFFD9D3C6)
+val Alert = Color(0xFFB3541E)
+val Night = Color(0xFF111612)
+val NightCard = Color(0xFF1C241F)
 
 private val scheme = lightColorScheme(
     primary = Meadow,

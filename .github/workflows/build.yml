@@ -21,23 +21,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Koyun tanıma modelleri (Google MediaPipe, COCO veri setiyle eğitilmiş; "sheep" sınıfını tanır).
-      - name: Yapay zekâ modellerini indir
+      # Koyun tanıma: YOLO11 (Ultralytics). models/ klasöründe sürüne özel eğitilmiş model varsa o kullanılır.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: YOLO11 modellerini hazırla
         run: |
-          mkdir -p app/src/main/assets
-          base=https://storage.googleapis.com/mediapipe-models/object_detector
-          get() {
-            for q in $3; do
-              if curl -fsSL -o "app/src/main/assets/$2" "$base/$1/$q/latest/$1.tflite"; then
-                echo "$1 ($q) indirildi"; return 0
-              fi
-            done
-            return 1
-          }
-          # Hızlı model (canlı sayım) — zorunlu
-          get efficientdet_lite0 detector_fast.tflite "float16 float32 int8"
-          # Hassas model (videodan sayım) — varsa
-          get efficientdet_lite2 detector_accurate.tflite "float16 float32 int8" || echo "Hassas model bulunamadı, hızlı model kullanılacak"
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q ultralytics onnx onnxslim
+          python scripts/export_models.py
           ls -la app/src/main/assets
 
       - name: Testleri çalıştır

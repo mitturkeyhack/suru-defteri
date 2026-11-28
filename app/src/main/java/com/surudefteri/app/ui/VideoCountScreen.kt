@@ -63,6 +63,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surudefteri.app.App
 import com.surudefteri.app.count.TrackView
 import com.surudefteri.app.count.VideoCounter
+import com.surudefteri.app.count.CountSession
+import com.surudefteri.app.count.SessionResult
 import com.surudefteri.app.data.CountRecord
 import com.surudefteri.app.data.Direction
 import com.surudefteri.app.ui.theme.Meadow
@@ -76,7 +78,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoCountScreen(expected: Int, onBack: () -> Unit) {
+fun VideoCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val app = App.instance
@@ -96,7 +98,6 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit) {
     var tracks by remember { mutableStateOf<List<TrackView>>(emptyList()) }
     var done by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showResult by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
         if (picked != null) {
@@ -145,7 +146,20 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit) {
             } else {
                 count = result.count
                 done = true
-                showResult = true
+                CountSession.start(
+                    SessionResult(
+                        counted = result.count,
+                        lambs = result.lambs,
+                        returned = result.returned,
+                        expected = expected,
+                        method = "video",
+                        startedAt = System.currentTimeMillis(),
+                        durationMs = result.durationMs,
+                        moments = result.moments,
+                        modelLabel = result.modelLabel,
+                    )
+                )
+                onFinished()
             }
         }
     }
@@ -288,8 +302,8 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit) {
                         OutlinedButton(onClick = { done = false; frame = null; tracks = emptyList() }, shape = RoundedCornerShape(14.dp)) {
                             Text("Tekrar say")
                         }
-                        Button(onClick = { showResult = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                            Text("Kaydet")
+                        Button(onClick = onFinished, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                            Text("Sonucu gör")
                         }
                     }
                 }
@@ -301,20 +315,6 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit) {
         }
     }
 
-    if (showResult) {
-        CountResultDialog(
-            counted = count,
-            expected = expected,
-            onDismiss = { showResult = false },
-            onSave = {
-                scope.launch {
-                    app.db.dao().insertCount(CountRecord(counted = count, expected = expected, method = "video"))
-                    showResult = false
-                    onBack()
-                }
-            },
-        )
-    }
 }
 
 @Composable

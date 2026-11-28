@@ -59,12 +59,37 @@ fun AppRoot() {
                     expected = expected,
                     onLiveCount = { nav.navigate("live") },
                     onVideoCount = { nav.navigate("video") },
+                    onCollect = { nav.navigate("collect") },
                     onSheepList = { nav.navigate("sheep") },
                     onScan = { nav.navigate("scan") },
                 )
             }
-            composable("live") { LiveCountScreen(expected) { nav.popBackStack() } }
-            composable("video") { VideoCountScreen(expected) { nav.popBackStack() } }
+            composable("live") {
+                LiveCountScreen(
+                    expected,
+                    onBack = { nav.popBackStack() },
+                    onFinished = { nav.navigate("result") { popUpTo("live") { inclusive = true } } },
+                )
+            }
+            composable("video") {
+                VideoCountScreen(
+                    expected,
+                    onBack = { nav.popBackStack() },
+                    onFinished = { nav.navigate("result") { popUpTo("video") { inclusive = true } } },
+                )
+            }
+            composable("result") {
+                ResultScreen(
+                    onReview = { nav.navigate("review") },
+                    onRecount = {
+                        val again = if (com.surudefteri.app.count.CountSession.result?.method == "video") "video" else "live"
+                        nav.navigate(again) { popUpTo("result") { inclusive = true } }
+                    },
+                    onDone = { nav.popBackStack("home", inclusive = false) },
+                )
+            }
+            composable("review") { ReviewScreen(onBack = { nav.popBackStack() }) }
+            composable("collect") { CollectScreen(onBack = { nav.popBackStack() }) }
             composable("sheep") {
                 SheepListScreen(
                     onBack = { nav.popBackStack() },

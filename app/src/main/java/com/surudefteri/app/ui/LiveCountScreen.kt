@@ -11,6 +11,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,31 +24,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,28 +60,35 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surudefteri.app.App
+import com.surudefteri.app.CrashLog
+import com.surudefteri.app.count.CountSession
 import com.surudefteri.app.count.LineCounter
+import com.surudefteri.app.count.Moment
+import com.surudefteri.app.count.SessionResult
 import com.surudefteri.app.count.SheepDetector
 import com.surudefteri.app.count.TrackView
-import com.surudefteri.app.data.CountRecord
 import com.surudefteri.app.data.Direction
-import com.surudefteri.app.ui.theme.Meadow
+import com.surudefteri.app.ui.theme.Night
+import com.surudefteri.app.ui.theme.NightCard
 import com.surudefteri.app.ui.theme.Wheat
-import kotlinx.coroutines.launch
+import com.surudefteri.app.ui.theme.WheatInk
+import kotlinx.coroutines.delay
+import java.util.Collections
 import java.util.concurrent.Executors
 
 /** Canlı kamera ile sayım: telefon sabit durur, koyunlar çizgiyi geçtikçe sayılır. */
 @Composable
-fun LiveCountScreen(expected: Int, onBack: () -> Unit) {
-    CameraPermissionGate { LiveCountContent(expected, onBack) }
+fun LiveCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) {
+    CameraPermissionGate { LiveCountContent(expected, onBack, onFinished) }
 }
 
+private val TextDim = Color(0xFFA9B3AC)
+
 @Composable
-private fun LiveCountContent(expected: Int, onBack: () -> Unit) {
+private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
     val app = App.instance
     val savedDirection by app.prefs.direction.collectAsStateWithLifecycle()
     val includeSimilar by app.prefs.includeSimilar.collectAsStateWithLifecycle()
@@ -93,31 +96,50 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit) {
     var direction by remember { mutableStateOf(savedDirection) }
     var linePosition by remember { mutableFloatStateOf(0.5f) }
     var count by remember { mutableIntStateOf(0) }
+    var lambs by remember { mutableIntStateOf(0) }
+    var returned by remember { mutableIntStateOf(0) }
     var tracks by remember { mutableStateOf<List<TrackView>>(emptyList()) }
     var aspect by remember { mutableFloatStateOf(3f / 4f) }
     var fps by remember { mutableFloatStateOf(0f) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showResult by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    var elapsed by remember { mutableLongStateOf(0L) }
+    var modelLabel by remember { mutableStateOf("") }
+    val startedAt = remember { System.currentTimeMillis() }
+    val moments = remember { Collections.synchronizedList(ArrayList<Moment>()) }
+    var uncertain by remember { mutableIntStateOf(0) }
 
     // Sayaç, yön değişince sıfırdan kurulur.
     val counter = remember(direction) { LineCounter(direction.horizontal, direction.forward, linePosition) }
     counter.linePosition = linePosition
+    val pausedRef = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    pausedRef.set(paused)
+    val lineRef = remember { java.util.concurrent.atomic.AtomicReference(0.5f) }
+    lineRef.set(linePosition)
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
 
     DisposableEffect(Unit) {
         view.keepScreenOn = true
+        CountSession.clearMoments(context)
         onDispose { view.keepScreenOn = false }
+    }
+
+    LaunchedEffect(paused) {
+        while (!paused) {
+            delay(1000)
+            elapsed += 1000
+        }
     }
 
     DisposableEffect(direction, includeSimilar) {
         val executor = Executors.newSingleThreadExecutor()
-        val detector = SheepDetector.create(context, accurate = false, includeSimilar = includeSimilar)
-        if (detector == null) error = "Koyun tanıma modeli yüklenemedi."
+        val accurate = SheepDetector.isStrongDevice(context)
+        val detector = SheepDetector.create(context, accurate = accurate, includeSimilar = includeSimilar, inputSize = 640)
+        if (detector == null) error = "Koyun tanıma modeli yüklenemedi." else modelLabel = detector.modelLabel
         val providerFuture = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
         var lastFrame = 0L
-        var lastTimestamp = 0L
         var reported = false
 
         providerFuture.addListener({
@@ -136,28 +158,39 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit) {
             if (detector != null) {
                 analysis.setAnalyzer(executor) { proxy ->
                     try {
+                        if (pausedRef.get()) return@setAnalyzer
                         val rotation = proxy.imageInfo.rotationDegrees
-                        val raw = proxy.toBitmap()
-                        val bitmap = rotate(raw, rotation)
+                        val bitmap = rotate(proxy.toBitmap(), rotation)
                         val now = SystemClock.uptimeMillis()
-                        val ts = if (now <= lastTimestamp) lastTimestamp + 1 else now
-                        lastTimestamp = ts
-                        val boxes = detector.detect(bitmap, ts)
+                        // Sadece çizginin çevresindeki şerit incelenir: koyunlar modelde büyük görünür.
+                        val region = SheepDetector.Region.band(direction.horizontal, lineRef.get())
+                        val boxes = detector.detect(bitmap, region)
                         val result = counter.update(boxes)
+                        for (e in counter.drainEvents()) {
+                            if (!e.uncertain) continue
+                            CountSession.saveMoment(context, bitmap, e, moments.size, System.currentTimeMillis() - startedAt)
+                                ?.let { moments += it }
+                        }
                         val a = bitmap.width.toFloat() / bitmap.height
                         val f = if (lastFrame > 0) 1000f / (now - lastFrame).coerceAtLeast(1) else 0f
                         lastFrame = now
+                        val c = counter.count
+                        val l = counter.lambs
+                        val r = counter.returned
+                        val u = moments.size
                         ContextCompat.getMainExecutor(context).execute {
                             tracks = result
-                            count = counter.count
+                            count = c
+                            lambs = l
+                            returned = r
+                            uncertain = u
                             aspect = a
                             fps = if (fps == 0f) f else fps * 0.8f + f * 0.2f
                         }
                     } catch (e: Throwable) {
-                        // tek kare hatası: kaydet, sonraki kareyle devam
                         if (!reported) {
                             reported = true
-                            com.surudefteri.app.CrashLog.record(context, "Canlı sayım kare hatası", e)
+                            CrashLog.record(context, "Canlı sayım kare hatası", e)
                         }
                     } finally {
                         proxy.close()
@@ -168,7 +201,7 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit) {
                 p.unbindAll()
                 p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             } catch (e: Throwable) {
-                com.surudefteri.app.CrashLog.record(context, "Kamera açılamadı", e)
+                CrashLog.record(context, "Kamera açılamadı", e)
                 error = "Kamera açılamadı."
             }
         }, ContextCompat.getMainExecutor(context))
@@ -180,34 +213,29 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit) {
         }
     }
 
+    fun finish() {
+        paused = true
+        CountSession.start(
+            SessionResult(
+                counted = counter.count,
+                lambs = counter.lambs,
+                returned = counter.returned,
+                expected = expected,
+                method = "canli",
+                startedAt = startedAt,
+                durationMs = elapsed,
+                moments = synchronized(moments) { moments.toList() },
+                modelLabel = modelLabel,
+            )
+        )
+        onFinished()
+    }
+
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Night),
     ) {
-        // Üst çubuk
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri", tint = Color.White)
-            }
-            Text("Canlı sayım", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = {
-                val all = Direction.entries
-                direction = all[(all.indexOf(direction) + 1) % all.size]
-                app.prefs.setDirection(direction)
-                count = 0
-            }) {
-                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Wheat)
-                Text("  ${direction.label}", color = Wheat)
-            }
-        }
-
         // Kamera + çizim
         Box(
             Modifier
@@ -231,117 +259,179 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit) {
             error?.let {
                 Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center))
             }
-            Text(
-                "Çizgiyi parmağınla kaydırabilirsin · ${"%.0f".format(fps)} kare/sn",
-                color = Color.White.copy(alpha = 0.75f),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier
+
+            // Üst çubuk: kapat, kayıt süresi, yön
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(onClick = onBack, color = Night.copy(alpha = 0.8f), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(44.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Sayımı kapat", tint = Color.White)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier
+                        .background(Night.copy(alpha = 0.8f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.size(10.dp).background(if (paused) TextDim else Color(0xFFE5484D), CircleShape))
+                    Text(
+                        (if (paused) "Duraklatıldı · " else "Kayıt · ") + formatElapsed(elapsed),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            // Yön ve ipucu
+            Row(
+                Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    onClick = {
+                        val all = Direction.entries
+                        direction = all[(all.indexOf(direction) + 1) % all.size]
+                        app.prefs.setDirection(direction)
+                        count = 0; lambs = 0; returned = 0
+                    },
+                    color = Night.copy(alpha = 0.8f),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = Wheat, modifier = Modifier.size(18.dp))
+                        Text(" Giriş: ${direction.label}", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "Çizgiyi sürükle",
+                    color = WheatInk,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .background(Wheat, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
 
         // Alt panel
-        Surface(color = MaterialTheme.colorScheme.background, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$count", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Meadow, lineHeight = 64.sp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text("Giren", color = TextDim, fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("$count", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 64.sp)
+                        if (expected > 0) {
+                            Text(" / $expected", fontSize = 26.sp, color = Color(0xFF8C968F), modifier = Modifier.padding(bottom = 8.dp))
+                        }
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (expected > 0) {
-                        Text(
-                            " / $expected",
-                            fontSize = 28.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
+                        Text("${(expected - count).coerceAtLeast(0)} kaldı", color = Color(0xFFF2B866), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(Modifier.weight(1f))
-                    FilledTonalButton(onClick = { counter.adjust(-1); count = counter.count }) { Text("−1", fontSize = 18.sp) }
-                    Spacer(Modifier.padding(4.dp))
-                    FilledTonalButton(onClick = { counter.adjust(+1); count = counter.count }) { Text("+1", fontSize = 18.sp) }
-                }
-                if (expected > 0) {
-                    LinearProgressIndicator(
-                        progress = { (count.toFloat() / expected).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = Meadow,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { counter.reset(); count = 0; tracks = emptyList() },
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null)
-                        Text(" Sıfırla")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallDark("−1") { counter.adjust(-1); count = counter.count }
+                        SmallDark("+1") { counter.adjust(+1); count = counter.count }
                     }
-                    Button(
-                        onClick = { showResult = true },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Bitir ve kaydet") }
+                }
+            }
+            if (expected > 0) {
+                LinearProgressIndicator(
+                    progress = { (count.toFloat() / expected).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = Wheat,
+                    trackColor = Color(0xFF2A332D),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile("Koyun", "${(count - lambs).coerceAtLeast(0)}", Modifier.weight(1f))
+                StatTile("Kuzu", "$lambs", Modifier.weight(1f))
+                StatTile("Geri dönen", "$returned", Modifier.weight(1f))
+            }
+            Text(
+                "$modelLabel · ${"%.0f".format(fps)} kare/sn" + if (uncertain > 0) " · $uncertain belirsiz an" else "",
+                color = TextDim,
+                fontSize = 12.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    onClick = { paused = !paused },
+                    color = NightCard,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .border(1.dp, Color(0xFF3A453E), RoundedCornerShape(16.dp)),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(if (paused) "Devam et" else "Duraklat", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(
+                    onClick = { finish() },
+                    color = Wheat,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(56.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("Sayımı bitir", color = WheatInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
     }
+}
 
-    if (showResult) {
-        CountResultDialog(
-            counted = count,
-            expected = expected,
-            onDismiss = { showResult = false },
-            onSave = {
-                scope.launch {
-                    app.db.dao().insertCount(CountRecord(counted = count, expected = expected, method = "canli"))
-                    showResult = false
-                    onBack()
-                }
-            },
-        )
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier) {
+    Column(
+        modifier
+            .background(NightCard, RoundedCornerShape(14.dp))
+            .padding(12.dp),
+    ) {
+        Text(label, color = TextDim, fontSize = 12.sp)
+        Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
-/** Sayım sonucu: tam mı, eksik mi? */
 @Composable
-fun CountResultDialog(counted: Int, expected: Int, onDismiss: () -> Unit, onSave: () -> Unit) {
-    val diff = expected - counted
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = {
-            Text(
-                when {
-                    expected <= 0 -> "$counted koyun sayıldı"
-                    diff == 0 -> "Tam! $counted / $expected"
-                    diff > 0 -> "$diff eksik"
-                    else -> "${-diff} fazla sayıldı"
-                }
-            )
-        },
-        text = {
-            Text(
-                when {
-                    expected <= 0 -> "Beklenen sürü sayısını ana ekrandan girersen eksik/fazla hesaplanır."
-                    diff == 0 -> "Sürünün tamamı sayıldı."
-                    diff > 0 -> "$counted koyun sayıldı, $expected bekleniyordu. Koyunlar üst üste geçtiyse sayı eksik çıkabilir; emin değilsen tekrar say."
-                    else -> "$counted sayıldı, $expected bekleniyordu. Geri dönen ya da iki kez geçen koyun olmuş olabilir."
-                }
-            )
-        },
-        confirmButton = { Button(onClick = onSave) { Text("Kaydet") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Devam et") } },
-    )
+private fun SmallDark(label: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = NightCard, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(width = 52.dp, height = 44.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+fun formatElapsed(ms: Long): String {
+    val s = ms / 1000
+    return "%02d:%02d".format(s / 60, s % 60)
 }
 
 private fun rotate(src: Bitmap, degrees: Int): Bitmap {

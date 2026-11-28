@@ -4,9 +4,9 @@
 -keepclassmembers class com.surudefteri.app.data.** { *; }
 
 # MediaPipe (yerel kod Java sınıflarına isimle erişir)
--keep class com.google.mediapipe.** { *; }
+-keep class ai.onnxruntime.** { *; }
 -keep class com.google.protobuf.** { *; }
--dontwarn com.google.mediapipe.**
+-dontwarn ai.onnxruntime.**
 -dontwarn com.google.protobuf.**
 -dontwarn com.google.auto.value.**
 -dontwarn javax.lang.model.**

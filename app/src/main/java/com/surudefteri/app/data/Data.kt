@@ -53,6 +53,8 @@ data class CountRecord(
     /** "canli", "video" */
     val method: String,
     val note: String = "",
+    /** Sayılanların kaçı kuzu (tahmini). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val lambs: Int = 0,
 )
 
 @Dao
@@ -88,13 +90,22 @@ interface SuruDao {
     suspend fun deleteCount(id: Long)
 }
 
-@Database(entities = [Sheep::class, CountRecord::class], version = 1, exportSchema = false)
+@Database(entities = [Sheep::class, CountRecord::class], version = 2, exportSchema = false)
 abstract class SuruDb : RoomDatabase() {
     abstract fun dao(): SuruDao
 
     companion object {
         fun build(context: Context): SuruDb =
-            Room.databaseBuilder(context, SuruDb::class.java, "suru.db").build()
+            Room.databaseBuilder(context, SuruDb::class.java, "suru.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
+
+        /** Koyun kartları silinmesin: sadece sayım tablosuna kuzu sütunu eklenir. */
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE counts ADD COLUMN lambs INTEGER NOT NULL DEFAULT 0")
+            }
+        }
     }
 }
 
