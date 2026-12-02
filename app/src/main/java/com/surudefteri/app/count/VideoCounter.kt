@@ -52,40 +52,69 @@ object VideoCounter {
             ?: return@withContext null
         CountSession.clearMoments(context)
         val moments = ArrayList<Moment>()
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, uri)
-            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            if (durationMs <= 0) return@withContext null
-            val counter = LineCounter(direction.horizontal, direction.forward, linePosition)
+        val counter = LineCounter(direction.horizontal, direction.forward, linePosition)
+        val stepMs = 125L // saniyede 8 kare
+        val region = SheepDetector.Region.band(direction.horizontal, linePosition)
+        val ctx = coroutineContext
+        var lastPercent = -1
 
-            val stepMs = 125L // saniyede 8 kare
-            val region = SheepDetector.Region.band(direction.horizontal, linePosition)
-            var t = 0L
-            var lastPercent = -1
-            while (t <= durationMs) {
-                coroutineContext.ensureActive()
-                val frame = grab(retriever, t)
-                if (frame == null) {
-                    t += stepMs
-                    continue
+        fun process(frame: Bitmap, t: Long, durationMs: Long) {
+            ctx.ensureActive()
+            val small = scaleDown(frame, MAX_SIDE)
+            val boxes = detector.detect(small, region)
+            val tracks = counter.update(boxes)
+            for (e in counter.drainEvents()) {
+                if (!e.uncertain) continue
+                CountSession.saveMoment(context, small, e, moments.size, t)?.let { moments += it }
+            }
+            val percent = if (durationMs > 0) ((t * 100) / durationMs).toInt().coerceIn(0, 99) else 0
+            if (percent != lastPercent) {
+                lastPercent = percent
+                onProgress(Progress(percent, counter.count, small, tracks))
+            } else if (small !== frame) {
+                small.recycle()
+            }
+            if (small !== frame) frame.recycle()
+        }
+
+        try {
+            // 1) Sıralı çözme: her kare doğru ve hızlı gelir.
+            var durationMs = 0L
+            val sequentialOk = try {
+                val reader = VideoFrameReader(context, uri)
+                reader.forEachFrame(stepMs, MAX_SIDE) { frame, t ->
+                    durationMs = reader.durationMs
+                    process(frame, t, reader.durationMs)
+                    true
                 }
-                val small = scaleDown(frame, MAX_SIDE)
-                val boxes = detector.detect(small, region)
-                val tracks = counter.update(boxes)
-                for (e in counter.drainEvents()) {
-                    if (!e.uncertain) continue
-                    CountSession.saveMoment(context, small, e, moments.size, t)?.let { moments += it }
+                durationMs = max(durationMs, reader.durationMs)
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                android.util.Log.w("Suru/Video", "Sıralı video çözme olmadı, yedek yönteme geçildi", e)
+                false
+            }
+
+            // 2) Yedek: zamana göre kare isteme (eski yöntem).
+            if (!sequentialOk) {
+                counter.reset()
+                moments.clear()
+                lastPercent = -1
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, uri)
+                    durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    if (durationMs <= 0) return@withContext null
+                    var t = 0L
+                    while (t <= durationMs) {
+                        val frame = grab(retriever, t)
+                        if (frame != null) process(frame, t, durationMs)
+                        t += stepMs
+                    }
+                } finally {
+                    try { retriever.release() } catch (_: Exception) {}
                 }
-                val percent = ((t * 100) / durationMs).toInt()
-                if (percent != lastPercent) {
-                    lastPercent = percent
-                    onProgress(Progress(percent, counter.count, small, tracks))
-                } else if (small !== frame) {
-                    small.recycle()
-                }
-                if (small !== frame) frame.recycle()
-                t += stepMs
             }
             onProgress(Progress(100, counter.count, null, emptyList()))
             Result(counter.count, counter.seen, durationMs, counter.lambs, counter.returned, moments, detector.modelLabel)
@@ -94,10 +123,6 @@ object VideoCounter {
             CrashLog.record(context, "Videodan sayım hatası", e)
             null
         } finally {
-            try {
-                retriever.release()
-            } catch (_: Exception) {
-            }
             detector.close()
         }
     }
