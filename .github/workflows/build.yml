@@ -41,6 +41,9 @@ jobs:
       - name: APK derle
         run: ./gradlew assembleRelease --stacktrace
 
+      - name: Emülatör test derlemesi
+        run: ./gradlew assembleDebug assembleDebugAndroidTest -Pemulator --stacktrace
+
       - name: APK'yı adlandır
         run: cp app/build/outputs/apk/release/app-release.apk "SuruDefteri-v0.1.${{ github.run_number }}.apk"
 
@@ -49,11 +52,66 @@ jobs:
           name: SuruDefteri-v0.1.${{ github.run_number }}
           path: SuruDefteri-*.apk
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+  # Sanal telefonda uygulamayı açıp dener; geçmezse yayınlanmaz.
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          path: apk
+      - name: Test videosu (ICAERUS, CC BY 4.0, uçuş 12 — 38 koyun geçiyor)
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          curl -sL -o s.zip "https://zenodo.org/api/records/12094356/files/Sheep_video_annotations_datasets.zip/content"
+          unzip -q -j s.zip "depot_zenodo_2_annotations/Videos/crop_23.11.23-12.MP4" -d .
+          ffmpeg -v error -i crop_23.11.23-12.MP4 -vf scale=960:-2 -c:v libx264 -crf 23 -an kapi_test.mp4
+          cp apk/debug/app-debug.apk apk/androidTest/debug/app-debug-androidTest.apk . 2>/dev/null || find apk -name "*.apk" -exec cp {} . \;
+          ls -la *.apk kapi_test.mp4
+      - name: Sanal telefonda test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: bash scripts/emulator_test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-sonuc
+          path: sonuc
+
+  release:
+    needs: [build, emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SuruDefteri-v0.1.${{ github.run_number }}
+
       - name: Sürüm (Releases) sayfasına yükle
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Sürü Defteri v0.1.${{ github.run_number }}
-          body: Otomatik derlenen sürüm. APK dosyasını indirip telefona kur.
+          body: Otomatik derlenen sürüm. Sanal telefonda test edildi. APK dosyasını indirip telefona kur.
           prerelease: true
           files: SuruDefteri-*.apk

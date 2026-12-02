@@ -79,6 +79,7 @@ import androidx.core.content.ContextCompat
 import com.surudefteri.app.App
 import com.surudefteri.app.CrashLog
 import com.surudefteri.app.count.CountSession
+import com.surudefteri.app.count.DeviceOrientation
 import com.surudefteri.app.count.PhotoCounter
 import com.surudefteri.app.count.SheepDetector
 import com.surudefteri.app.data.CountRecord
@@ -156,9 +157,11 @@ private fun PhotoCameraContent(onBack: () -> Unit, onResult: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val orientation = remember { DeviceOrientation(context) }
 
     DisposableEffect(Unit) {
         view.keepScreenOn = true
+        orientation.start()
         if (PhotoSession.parts.isEmpty()) PhotoSession.startedAt = System.currentTimeMillis()
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
@@ -187,11 +190,13 @@ private fun PhotoCameraContent(onBack: () -> Unit, onResult: () -> Unit) {
         onDispose {
             provider?.unbindAll()
             view.keepScreenOn = false
+            orientation.stop()
         }
     }
 
     fun shoot() {
         val ic = capture ?: return
+        ic.targetRotation = orientation.surfaceRotation
         if (busy) return
         busy = true
         error = null

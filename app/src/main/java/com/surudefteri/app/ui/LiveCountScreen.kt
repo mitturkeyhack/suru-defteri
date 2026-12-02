@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.surudefteri.app.App
 import com.surudefteri.app.CrashLog
 import com.surudefteri.app.count.CountSession
+import com.surudefteri.app.count.DeviceOrientation
 import com.surudefteri.app.count.LineCounter
 import com.surudefteri.app.count.Moment
 import com.surudefteri.app.count.SessionResult
@@ -78,20 +80,23 @@ import java.util.concurrent.Executors
 
 /** Canlı kamera ile sayım: telefon sabit durur, koyunlar çizgiyi geçtikçe sayılır. */
 @Composable
-fun LiveCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) {
-    CameraPermissionGate { LiveCountContent(expected, onBack, onFinished) }
+fun LiveCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit, onSetup: () -> Unit) {
+    CameraPermissionGate { LiveCountContent(expected, onBack, onFinished, onSetup) }
 }
 
 private val TextDim = Color(0xFFA9B3AC)
 
 @Composable
-private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) {
+private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -> Unit, onSetup: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
     val app = App.instance
     val savedDirection by app.prefs.direction.collectAsStateWithLifecycle()
     val includeSimilar by app.prefs.includeSimilar.collectAsStateWithLifecycle()
+    val topView by app.prefs.topView.collectAsStateWithLifecycle()
+    val hasGate = remember { SheepDetector.hasGateModel(context) }
+    var trails by remember { mutableStateOf<Map<Int, List<Offset>>>(emptyMap()) }
 
     var direction by remember { mutableStateOf(savedDirection) }
     var linePosition by remember { mutableFloatStateOf(0.5f) }
@@ -110,7 +115,7 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
     var uncertain by remember { mutableIntStateOf(0) }
 
     // Sayaç, yön değişince sıfırdan kurulur.
-    val counter = remember(direction) { LineCounter(direction.horizontal, direction.forward, linePosition) }
+    val counter = remember(direction, topView) { LineCounter(direction.horizontal, direction.forward, linePosition) }
     counter.linePosition = linePosition
     val pausedRef = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     pausedRef.set(paused)
@@ -119,10 +124,15 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
 
+    val orientation = remember { DeviceOrientation(context) }
     DisposableEffect(Unit) {
         view.keepScreenOn = true
         CountSession.clearMoments(context)
-        onDispose { view.keepScreenOn = false }
+        orientation.start()
+        onDispose {
+            view.keepScreenOn = false
+            orientation.stop()
+        }
     }
 
     LaunchedEffect(paused) {
@@ -132,10 +142,19 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
         }
     }
 
-    DisposableEffect(direction, includeSimilar) {
+    DisposableEffect(direction, includeSimilar, topView) {
         val executor = Executors.newSingleThreadExecutor()
         val accurate = SheepDetector.isStrongDevice(context)
-        val detector = SheepDetector.create(context, accurate = accurate, includeSimilar = includeSimilar, inputSize = 640)
+        // Tepeden koyunlar büyük görünür: zayıf telefonda daha küçük görüntüyle hız kazanılır
+        // (doğru sayım için saniyede en az 3-4 kare gerekir).
+        val inputSize = if (topView && !accurate) 480 else 640
+        val detector = SheepDetector.create(
+            context, accurate = accurate, includeSimilar = includeSimilar, inputSize = inputSize, topView = topView,
+        )
+        // Koyunların arkasındaki iz: takip numarası -> son konumlar
+        val trailMap = HashMap<Int, ArrayDeque<Offset>>()
+        val lastSeen = HashMap<Int, Int>()
+        var frameNo = 0
         if (detector == null) error = "Koyun tanıma modeli yüklenemedi." else modelLabel = detector.modelLabel
         val providerFuture = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
@@ -164,8 +183,35 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
                         val now = SystemClock.uptimeMillis()
                         // Sadece çizginin çevresindeki şerit incelenir: koyunlar modelde büyük görünür.
                         val region = SheepDetector.Region.band(direction.horizontal, lineRef.get())
-                        val boxes = detector.detect(bitmap, region)
+                        // Telefon yatay tutulduysa (ekran dik kalsa da) görüntüyü düzelt; kapı kamerası
+                        // tepeden baktığı için orada gerek yok (kapı modeli her yönü tanır).
+                        val displayDeg = when (view.display?.rotation) {
+                            android.view.Surface.ROTATION_90 -> 270
+                            android.view.Surface.ROTATION_180 -> 180
+                            android.view.Surface.ROTATION_270 -> 90
+                            else -> 0
+                        }
+                        val extra = if (topView) 0 else (orientation.degrees - displayDeg + 360) % 360
+                        val boxes = if (extra == 0) {
+                            detector.detect(bitmap, region)
+                        } else {
+                            val upright = rotate(bitmap, extra)
+                            detector.detect(upright, DeviceOrientation.rotate(region, extra))
+                                .map { DeviceOrientation.unrotate(it, extra) }
+                                .also { if (upright !== bitmap) upright.recycle() }
+                        }
                         val result = counter.update(boxes)
+                        frameNo++
+                        for (t in result) {
+                            val q = trailMap.getOrPut(t.id) { ArrayDeque() }
+                            q.addLast(Offset(t.box.cx, t.box.cy))
+                            if (q.size > 18) q.removeFirst()
+                            lastSeen[t.id] = frameNo
+                        }
+                        lastSeen.entries.removeAll { (id, f) ->
+                            (frameNo - f > 12).also { if (it) trailMap.remove(id) }
+                        }
+                        val trailSnap = result.associate { it.id to (trailMap[it.id]?.toList() ?: emptyList()) }
                         for (e in counter.drainEvents()) {
                             if (!e.uncertain) continue
                             CountSession.saveMoment(context, bitmap, e, moments.size, System.currentTimeMillis() - startedAt)
@@ -180,6 +226,7 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
                         val u = moments.size
                         ContextCompat.getMainExecutor(context).execute {
                             tracks = result
+                            trails = trailSnap
                             count = c
                             lambs = l
                             returned = r
@@ -254,7 +301,7 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
                     },
             ) {
                 AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-                CountOverlay(tracks, direction, linePosition, Modifier.fillMaxSize())
+                CountOverlay(tracks, direction, linePosition, Modifier.fillMaxSize(), trails)
             }
             error?.let {
                 Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center))
@@ -272,6 +319,12 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
                 Surface(onClick = onBack, color = Night.copy(alpha = 0.8f), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(44.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Close, contentDescription = "Sayımı kapat", tint = Color.White)
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                Surface(onClick = onSetup, color = Night.copy(alpha = 0.8f), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(44.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -316,16 +369,32 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text(
-                    "Çizgiyi sürükle",
-                    color = WheatInk,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .background(Wheat, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+                Surface(
+                    onClick = {
+                        app.prefs.setTopView(!topView)
+                        count = 0; lambs = 0; returned = 0
+                    },
+                    color = Night.copy(alpha = 0.8f),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        "Kamera: " + if (topView) "Tepeden" else "Yandan",
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
             }
+            Text(
+                if (topView && !hasGate) "Kapı modeli bu sürümde yok: yandan modeli kullanılıyor" else "Çizgiyi sürükle",
+                color = WheatInk,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 64.dp)
+                    .background(Wheat, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
         }
 
         // Alt panel
@@ -377,6 +446,13 @@ private fun LiveCountContent(expected: Int, onBack: () -> Unit, onFinished: () -
                 color = TextDim,
                 fontSize = 12.sp,
             )
+            if (fps in 0.5f..3.2f && !paused) {
+                Text(
+                    "Telefon yavaş işliyor: koyunları yavaş geçir, yoksa bazıları kaçabilir.",
+                    color = Color(0xFFF2B866),
+                    fontSize = 12.sp,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
                     onClick = { paused = !paused },

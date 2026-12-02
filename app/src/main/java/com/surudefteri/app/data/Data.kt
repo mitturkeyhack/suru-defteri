@@ -133,6 +133,20 @@ class Prefs(context: Context) {
     /** Kuzuları/koyunları model bazen "inek" sanabiliyor; onları da say. */
     val includeSimilar: StateFlow<Boolean> = _includeSimilar.asStateFlow()
 
+    private val _topView = MutableStateFlow(prefs.getBoolean("topView", true))
+    /** Kapıda sayım: kamera tepeden aşağı bakıyor (kapı modeli) mı, yandan mı. */
+    val topView: StateFlow<Boolean> = _topView.asStateFlow()
+
+    /** Kapı kurulum ekranı bir kez gösterildi mi. */
+    var gateSetupSeen: Boolean
+        get() = prefs.getBoolean("gateSetupSeen", false)
+        set(v) { prefs.edit().putBoolean("gateSetupSeen", v).apply() }
+
+    fun setTopView(value: Boolean) {
+        prefs.edit().putBoolean("topView", value).apply()
+        _topView.value = value
+    }
+
     fun setExpected(value: Int) {
         prefs.edit().putInt("expected", value).apply()
         _expected.value = value

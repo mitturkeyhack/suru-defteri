@@ -84,6 +84,7 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) 
     val app = App.instance
     val savedDirection by app.prefs.direction.collectAsStateWithLifecycle()
     val includeSimilar by app.prefs.includeSimilar.collectAsStateWithLifecycle()
+    val topView by app.prefs.topView.collectAsStateWithLifecycle()
 
     var uri by remember { mutableStateOf<Uri?>(null) }
     var firstFrame by remember { mutableStateOf<Bitmap?>(null) }
@@ -130,7 +131,7 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) 
         error = null
         app.prefs.setDirection(direction)
         job = scope.launch {
-            val result = VideoCounter.count(context, u, direction, linePosition, includeSimilar) { p ->
+            val result = VideoCounter.count(context, u, direction, linePosition, includeSimilar, topView) { p ->
                 scope.launch {
                     percent = p.percent
                     count = p.count
@@ -241,6 +242,11 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) 
             }
 
             if (!running && !done) {
+                Text("Video nereden çekildi?", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = topView, onClick = { app.prefs.setTopView(true) }, label = { Text("Tepeden (kapı)") }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = !topView, onClick = { app.prefs.setTopView(false) }, label = { Text("Yandan") }, modifier = Modifier.weight(1f))
+                }
                 Text("Koyunlar hangi yöne yürüyor?", style = MaterialTheme.typography.titleSmall)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Direction.entries.chunked(2).forEach { row ->

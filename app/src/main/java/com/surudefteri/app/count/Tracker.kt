@@ -67,7 +67,7 @@ class LineCounter(
     private val forward: Int,
     /** Çizginin yeri (0..1). */
     var linePosition: Float = 0.5f,
-    private val band: Float = 0.03f,
+    private val band: Float = 0.015f,
     private val maxMissedFrames: Int = 10,
 ) {
     private class Track(

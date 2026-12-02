@@ -72,6 +72,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.surudefteri.app.CrashLog
 import com.surudefteri.app.count.CountSession
+import com.surudefteri.app.count.DeviceOrientation
 import com.surudefteri.app.ui.theme.Cream
 import com.surudefteri.app.ui.theme.Line
 import com.surudefteri.app.ui.theme.Meadow
@@ -124,9 +125,11 @@ private fun CollectContent(onBack: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val orientation = remember { DeviceOrientation(context) }
 
     DisposableEffect(Unit) {
         view.keepScreenOn = true
+        orientation.start()
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
         future.addListener({
@@ -149,6 +152,7 @@ private fun CollectContent(onBack: () -> Unit) {
             recording?.stop()
             provider?.unbindAll()
             view.keepScreenOn = false
+            orientation.stop()
         }
     }
 
@@ -173,6 +177,8 @@ private fun CollectContent(onBack: () -> Unit) {
             return
         }
         val capture = videoCapture ?: return
+        // Telefon nasıl tutulduysa video öyle düz kaydedilsin (ekran döndürme kapalı olsa da).
+        capture.targetRotation = orientation.surfaceRotation
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "${mode.key}_$stamp")
@@ -288,7 +294,7 @@ private fun CollectContent(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("Telefon yatay ve sabit", "Zoom yok", "20–30 saniye yeterli").forEach {
+            listOf("Telefonu sabit tut (yatay ya da dik fark etmez)", "Zoom yok", "20–30 saniye yeterli").forEach {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("✓", color = Meadow, fontWeight = FontWeight.Bold)
                     Text(it, fontSize = 14.sp, color = Soil)

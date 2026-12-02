@@ -57,7 +57,7 @@ fun AppRoot() {
             composable("home") {
                 HomeScreen(
                     expected = expected,
-                    onLiveCount = { nav.navigate("live") },
+                    onLiveCount = { nav.navigate(if (App.instance.prefs.gateSetupSeen) "live" else "gateSetup") },
                     onPhotoCount = {
                         PhotoSession.reset()
                         PhotoSession.multi = false
@@ -74,6 +74,17 @@ fun AppRoot() {
                     expected,
                     onBack = { nav.popBackStack() },
                     onFinished = { nav.navigate("result") { popUpTo("live") { inclusive = true } } },
+                    onSetup = { nav.navigate("gateSetup") },
+                )
+            }
+            composable("gateSetup") {
+                GateSetupScreen(
+                    onBack = { nav.popBackStack() },
+                    onContinue = {
+                        App.instance.prefs.gateSetupSeen = true
+                        if (nav.previousBackStackEntry?.destination?.route == "live") nav.popBackStack()
+                        else nav.navigate("live") { popUpTo("gateSetup") { inclusive = true } }
+                    },
                 )
             }
             composable("video") {

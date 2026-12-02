@@ -272,11 +272,13 @@ class PhotoCounter private constructor(
                 else -> return null
             }
             return try {
-                val meta = try {
+                val root = try {
                     JSONObject(context.assets.open("yolo_meta.json").bufferedReader().use { it.readText() })
                 } catch (e: Exception) {
                     JSONObject("""{"sheep":[18],"similar":[19],"lamb":[],"label":"YOLO11"}""")
                 }
+                // Fotoğraf modeli kendi sınıflarını taşır (sürüye özel eğitildiyse "koyun"/"kuzu").
+                val meta = if (name == MODEL) root.optJSONObject("photo") ?: root else root
                 fun ints(key: String): IntArray {
                     val a = meta.optJSONArray(key) ?: return IntArray(0)
                     return IntArray(a.length()) { a.getInt(it) }
@@ -290,7 +292,7 @@ class PhotoCounter private constructor(
                 }
                 val bytes = context.assets.open(name).use { it.readBytes() }
                 val session = env.createSession(bytes, opts)
-                PhotoCounter(env, session, session.inputNames.first(), sheep, ints("lamb"), meta.optString("label", "YOLO11") + "-seg")
+                PhotoCounter(env, session, session.inputNames.first(), sheep, ints("lamb"), root.optString("label", "YOLO11") + "-seg")
             } catch (e: Throwable) {
                 CrashLog.record(context, "Fotoğraf sayıcı başlatılamadı", e)
                 null

@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,24 +80,41 @@ fun CountOverlay(
     direction: Direction,
     linePosition: Float,
     modifier: Modifier = Modifier,
+    /** Takip numarası -> son konumlar (0..1): koyunun arkasında iz çizilir. */
+    trails: Map<Int, List<Offset>> = emptyMap(),
 ) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        tracks.forEach { t ->
-            val color = if (t.counted) Color(0xFF4ADE80) else Color.White
-            drawRect(
-                color = color,
-                topLeft = Offset(t.box.left * w, t.box.top * h),
-                size = Size(t.box.width * w, t.box.height * h),
-                style = Stroke(width = 3.dp.toPx()),
-            )
+        val trailColor = Color(0xFFFFD25A)
+        trails.forEach { (_, pts) ->
+            if (pts.size < 2) return@forEach
+            for (i in 1 until pts.size) {
+                drawLine(
+                    trailColor,
+                    Offset(pts[i - 1].x * w, pts[i - 1].y * h),
+                    Offset(pts[i].x * w, pts[i].y * h),
+                    strokeWidth = 2.5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
         }
-        val dash = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))
+        // Her koyunun ortasında nokta: sayıldıysa turuncu, beklerken beyaz (yeşil halkalı).
+        val r = 7.dp.toPx()
+        tracks.forEach { t ->
+            val c = Offset(t.box.cx * w, t.box.cy * h)
+            if (t.counted) {
+                drawCircle(Wheat, radius = r, center = c)
+                drawCircle(Color.White, radius = r, center = c, style = Stroke(width = 2.dp.toPx()))
+            } else {
+                drawCircle(Color.White, radius = r, center = c)
+                drawCircle(Color(0xFF2E6B4F), radius = r, center = c, style = Stroke(width = 2.5.dp.toPx()))
+            }
+        }
         val stroke = 4.dp.toPx()
         if (direction.horizontal) {
             val x = linePosition * w
-            drawLine(Wheat, Offset(x, 0f), Offset(x, h), stroke, pathEffect = dash)
+            drawLine(Wheat, Offset(x, 0f), Offset(x, h), stroke)
             // Yön oku
             val y = h * 0.08f
             val dir = direction.forward
@@ -105,7 +123,7 @@ fun CountOverlay(
             drawLine(Wheat, Offset(x + 40f * dir, y), Offset(x + 22f * dir, y + 16f), stroke)
         } else {
             val y = linePosition * h
-            drawLine(Wheat, Offset(0f, y), Offset(w, y), stroke, pathEffect = dash)
+            drawLine(Wheat, Offset(0f, y), Offset(w, y), stroke)
             val x = w * 0.08f
             val dir = direction.forward
             drawLine(Wheat, Offset(x, y - 40f * dir), Offset(x, y + 40f * dir), stroke)

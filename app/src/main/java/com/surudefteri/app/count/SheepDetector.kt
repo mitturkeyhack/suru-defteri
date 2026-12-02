@@ -168,6 +168,10 @@ class SheepDetector private constructor(
         private const val TAG = "Suru/Detector"
         const val FAST_MODEL = "yolo_fast.onnx"
         const val ACCURATE_MODEL = "yolo_accurate.onnx"
+        /** Kapı modeli: koyunları tepeden tanır (ICAERUS kuşbakışı koyun veri setiyle eğitildi). */
+        const val GATE_MODEL = "yolo_gate.onnx"
+
+        fun hasGateModel(context: Context) = hasModel(context, GATE_MODEL)
         private const val META = "yolo_meta.json"
         private val PAINT = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -192,7 +196,10 @@ class SheepDetector private constructor(
             includeSimilar: Boolean,
             inputSize: Int = if (accurate) 960 else 640,
             scoreThreshold: Float = if (accurate) 0.22f else 0.28f,
+            /** true: tepeden bakan kamera, kapı modeli kullanılır (varsa). */
+            topView: Boolean = false,
         ): SheepDetector? {
+            if (topView && hasGateModel(context)) return createGate(context, inputSize)
             // Hassas: ayrı hassas model yoksa fotoğraf modeli (YOLO11s-seg) dedektör olarak da kullanılır.
             val model = when {
                 accurate && hasModel(context, ACCURATE_MODEL) -> ACCURATE_MODEL
@@ -204,11 +211,12 @@ class SheepDetector private constructor(
                 return null
             }
             return try {
-                val meta = try {
+                val root = try {
                     JSONObject(context.assets.open(META).bufferedReader().use { it.readText() })
                 } catch (e: Exception) {
                     JSONObject("""{"sheep":[18],"similar":[19],"lamb":[],"label":"YOLO11"}""")
                 }
+                val meta = if (model == PhotoCounter.MODEL) root.optJSONObject("photo") ?: root else root
                 fun ints(key: String): IntArray {
                     val a = meta.optJSONArray(key) ?: return IntArray(0)
                     return IntArray(a.length()) { a.getInt(it) }
@@ -222,7 +230,7 @@ class SheepDetector private constructor(
                 val bytes = context.assets.open(model).use { it.readBytes() }
                 val session = env.createSession(bytes, opts)
                 val name = session.inputNames.first()
-                val label = meta.optString("label", "YOLO11") + if (model == FAST_MODEL) " · hızlı" else " · hassas"
+                val label = root.optString("label", "YOLO11") + if (model == FAST_MODEL) " · hızlı" else " · hassas"
                 SheepDetector(env, session, name, sheep, ints("lamb"), inputSize, scoreThreshold, label)
             } catch (e: Throwable) {
                 // Error'lar da (yerel kütüphane yüklenemedi, bellek yetmedi) yakalanır: uygulama çökmesin.
@@ -230,6 +238,29 @@ class SheepDetector private constructor(
                 CrashLog.record(context, "Tanıyıcı başlatılamadı", e)
                 null
             }
+        }
+
+        private fun createGate(context: Context, inputSize: Int): SheepDetector? = try {
+            val meta = try {
+                JSONObject(context.assets.open(META).bufferedReader().use { it.readText() }).optJSONObject("gate")
+            } catch (e: Exception) { null } ?: JSONObject("""{"sheep":[0],"lamb":[]}""")
+            fun ints(key: String): IntArray {
+                val a = meta.optJSONArray(key) ?: return IntArray(0)
+                return IntArray(a.length()) { a.getInt(it) }
+            }
+            val env = OrtEnvironment.getEnvironment()
+            val opts = OrtSession.SessionOptions().apply {
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                setIntraOpNumThreads(min(4, max(1, Runtime.getRuntime().availableProcessors() - 1)))
+            }
+            val bytes = context.assets.open(GATE_MODEL).use { it.readBytes() }
+            val session = env.createSession(bytes, opts)
+            SheepDetector(env, session, session.inputNames.first(), ints("sheep").let { if (it.isEmpty()) intArrayOf(0) else it }, ints("lamb"),
+                inputSize, 0.3f, "Kapı modeli · tepeden")
+        } catch (e: Throwable) {
+            Log.e(TAG, "Kapı modeli başlatılamadı", e)
+            CrashLog.record(context, "Kapı modeli başlatılamadı", e)
+            null
         }
 
         /**

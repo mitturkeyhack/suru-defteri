@@ -19,11 +19,14 @@ android {
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
 
-        // Sadece 64 bit telefon işlemcileri (2019 sonrası neredeyse tüm telefonlar): APK küçük kalsın.
         // 64 bit ve eski 32 bit telefonlar (Huawei Y6 2019 gibi) için.
+        // Emülatör testi derlemesinde (-Pemulator) bilgisayar işlemcisi (x86_64) de eklenir.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (project.hasProperty("emulator")) abiFilters += "x86_64"
         }
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -103,6 +106,15 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("androidx.camera:camera-video:$camerax")
+
+    // Emülatör testleri (GitHub'da sanal telefonda uygulamayı açıp dener)
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
     // Telefonda çalışan koyun tanıma: YOLO11 + ONNX Runtime (internet gerekmez)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")

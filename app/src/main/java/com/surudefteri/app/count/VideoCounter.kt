@@ -42,9 +42,13 @@ object VideoCounter {
         direction: Direction,
         linePosition: Float,
         includeSimilar: Boolean,
+        topView: Boolean = false,
         onProgress: (Progress) -> Unit,
     ): Result? = withContext(Dispatchers.Default) {
-        val detector = SheepDetector.create(context, accurate = true, includeSimilar = includeSimilar)
+        val detector = SheepDetector.create(
+            context, accurate = !topView, includeSimilar = includeSimilar,
+            inputSize = if (topView) 640 else 960, topView = topView,
+        )
             ?: return@withContext null
         CountSession.clearMoments(context)
         val moments = ArrayList<Moment>()
