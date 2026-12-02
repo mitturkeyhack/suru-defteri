@@ -14,3 +14,4 @@ app/src/main/assets/yolo_meta.json
 dataset/
 egitim/
 runs/
+__pycache__/

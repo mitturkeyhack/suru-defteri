@@ -1,0 +1,42 @@
+name: Kapı modelini eğit
+
+# Elle başlatılır: Actions › "Kapı modelini eğit" › Run workflow.
+# Eğitilen model models/kapi.pt olarak depoya eklenir ve yeni APK derlemesi başlatılır.
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Eğitim turu"
+        default: "60"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Kütüphaneler
+        run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q ultralytics opencv-python-headless
+      - name: Veriyi hazırla
+        run: python scripts/prepare_gate_data.py --out gate_ds
+      - name: Eğit
+        run: python scripts/train_gate.py --data gate_ds/data.yaml --epochs ${{ github.event.inputs.epochs }}
+      - name: Modeli kaydet ve APK derlemesini başlat
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add models/kapi.pt
+          git commit -m "Kapı modeli eğitildi (${{ github.event.inputs.epochs }} tur)"
+          git push
+          gh workflow run build.yml --ref main
