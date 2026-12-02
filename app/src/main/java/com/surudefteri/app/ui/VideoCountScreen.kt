@@ -337,7 +337,7 @@ private fun Tips() {
         listOf(
             "Koyunlar dar bir geçitten, mümkünse tek ya da ikişer geçsin.",
             "Telefonu sabitle: bir direğe, taşa ya da sehpaya daya.",
-            "Geçidi yandan ya da hafif yukarıdan çek; koyunlar kadrajdan baştan sona geçsin.",
+            "En iyisi geçidi tam tepeden çekmek (“Tepeden (kapı)” seç); yandan da olur. Koyunlar kadrajdan baştan sona geçsin.",
             "Gün ışığında çek; karanlıkta doğruluk düşer.",
         ).forEach { tip ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
