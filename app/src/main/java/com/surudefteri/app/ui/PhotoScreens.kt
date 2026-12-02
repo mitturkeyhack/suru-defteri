@@ -232,8 +232,10 @@ private fun PhotoCameraContent(onBack: () -> Unit, onResult: () -> Unit) {
                 }
                 val best = results.maxBy { it.sheep.size }
                 results.filter { it !== best }.forEach { it.image.recycle() }
-                PhotoSession.parts += PhotoSession.Part(best, results.map { it.sheep.size })
-                onResult()
+                withContext(Dispatchers.Main) {
+                    PhotoSession.parts += PhotoSession.Part(best, results.map { it.sheep.size })
+                    onResult()
+                }
             } catch (e: Throwable) {
                 CrashLog.record(context, "Fotoğraf sayımı hatası", e)
                 error = "Fotoğraf sayılamadı, tekrar dene."
@@ -439,9 +441,11 @@ fun PhotoResultScreen(expected: Int, onMore: () -> Unit, onRetake: () -> Unit, o
                 CountRecord(time = PhotoSession.startedAt, counted = total, expected = expected, method = "foto",
                     note = if (PhotoSession.parts.size > 1) "${PhotoSession.parts.size} kare" else "")
             )
-            PhotoSession.parts.forEach { it.result.image.recycle() }
-            PhotoSession.reset()
-            onDone()
+            withContext(Dispatchers.Main) {
+                PhotoSession.parts.forEach { it.result.image.recycle() }
+                PhotoSession.reset()
+                onDone()
+            }
         }
     }
 

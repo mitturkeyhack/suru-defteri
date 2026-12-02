@@ -64,7 +64,9 @@ import com.surudefteri.app.ui.theme.SoilDim
 import com.surudefteri.app.ui.theme.Wheat
 import com.surudefteri.app.ui.theme.WheatInk
 import com.surudefteri.app.ui.theme.WheatSoft
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Amber800 = Color(0xFF6B3A08)
 
@@ -98,8 +100,11 @@ fun ResultScreen(onReview: () -> Unit, onRecount: () -> Unit, onDone: () -> Unit
                     lambs = r.lambs,
                 )
             )
-            CountSession.result = null
-            onDone()
+            // Ekran geçişi her zaman ana iş parçacığında yapılmalı.
+            withContext(Dispatchers.Main) {
+                CountSession.result = null
+                onDone()
+            }
         }
     }
 

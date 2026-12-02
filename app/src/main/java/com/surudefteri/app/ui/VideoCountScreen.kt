@@ -160,7 +160,7 @@ fun VideoCountScreen(expected: Int, onBack: () -> Unit, onFinished: () -> Unit) 
                         modelLabel = result.modelLabel,
                     )
                 )
-                onFinished()
+                withContext(kotlinx.coroutines.Dispatchers.Main) { onFinished() }
             }
         }
     }
