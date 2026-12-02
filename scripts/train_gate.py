@@ -16,7 +16,7 @@ a = ap.parse_args()
 
 res = YOLO(a.base).train(
     data=a.data, epochs=a.epochs, imgsz=640, batch=16, patience=15, device="cpu",
-    degrees=90, flipud=0.5, fliplr=0.5, scale=0.5, mosaic=1.0, close_mosaic=10, hsv_v=0.4,
+    degrees=180, flipud=0.5, fliplr=0.5, scale=0.8, mosaic=1.0, close_mosaic=10, hsv_s=0.7, hsv_v=0.5,
     project="egitim", name="kapi", exist_ok=True, plots=False,
 )
 best = Path(res.save_dir) / "weights" / "best.pt"
