@@ -27,8 +27,7 @@ class ModelTest {
 
     private fun report(line: String) {
         Log.i("SuruTest", line)
-        val dir = app.getExternalFilesDir(null) ?: app.filesDir
-        File(dir, "test_rapor.txt").appendText(line + "\n")
+        File(app.filesDir, "test_rapor.txt").appendText(line + "\n")
     }
 
     private fun image(name: String) = testAssets.open(name).use { BitmapFactory.decodeStream(it) }
@@ -59,8 +58,7 @@ class ModelTest {
     @Test
     fun kapiVideosundaGecenleriSayar() {
         assumeTrue("Kapı modeli yok", SheepDetector.hasGateModel(app))
-        val dir = app.getExternalFilesDir(null)
-        val video = File(dir, "kapi_test.mp4")
+        val video = File(app.filesDir, "kapi_test.mp4")
         assumeTrue("Test videosu yüklenmemiş", video.exists())
         val started = System.currentTimeMillis()
         val r = runBlocking {

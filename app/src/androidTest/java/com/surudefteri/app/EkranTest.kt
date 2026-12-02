@@ -34,7 +34,7 @@ class EkranTest {
         compose.waitForIdle()
         Thread.sleep(800)
         val app = InstrumentationRegistry.getInstrumentation().targetContext
-        val dir = File(app.getExternalFilesDir(null), "ekran").apply { mkdirs() }
+        val dir = File(app.filesDir, "ekran").apply { mkdirs() }
         device.takeScreenshot(File(dir, "$name.png"))
     }
 
@@ -49,6 +49,15 @@ class EkranTest {
 
     @Test
     fun ekranlariGez() {
+        try {
+            gez()
+        } catch (e: Throwable) {
+            shot("99_hata")
+            throw e
+        }
+    }
+
+    private fun gez() {
         waitText("Sürü Defteri")
         shot("01_ana_ekran")
 
@@ -65,7 +74,9 @@ class EkranTest {
         waitText("Kameraya geç")
         shot("03_kapi_kurulum")
         compose.onNodeWithText("Kameraya geç").performClick()
-        waitText("Sayımı bitir")
+        Thread.sleep(3000)
+        shot("04a_kapida_say_acilis")
+        waitText("Sayımı bitir", 30_000)
         Thread.sleep(5000) // model çalışsın, kare/sn görünsün
         shot("04_kapida_say_canli")
         compose.onNodeWithText("Sayımı bitir").performClick()
