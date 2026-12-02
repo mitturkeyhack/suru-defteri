@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Testler geçerse yayınla"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -101,6 +106,7 @@ jobs:
 
   release:
     needs: [build, emulator]
+    if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
