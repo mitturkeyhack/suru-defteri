@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -116,7 +119,8 @@ fun HomeScreen(
         item { HerdCard(expected, activeCount, counts.firstOrNull(), onEditExpected = { showSettings = true }) }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // İki düğme aynı boyda olsun (alt yazı iki satıra inerse ikisi birlikte uzar).
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ModeButton(
                     icon = Icons.Rounded.PhotoCamera,
                     title = "Elde say",
@@ -246,7 +250,7 @@ private fun ModeButton(
     bg: Color, fg: Color, iconBg: Color, sub: Color,
     modifier: Modifier, onClick: () -> Unit,
 ) {
-    Surface(onClick = onClick, color = bg, shape = RoundedCornerShape(18.dp), modifier = modifier.height(122.dp)) {
+    Surface(onClick = onClick, color = bg, shape = RoundedCornerShape(18.dp), modifier = modifier.fillMaxHeight().heightIn(min = 122.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(40.dp).background(iconBg, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = fg)

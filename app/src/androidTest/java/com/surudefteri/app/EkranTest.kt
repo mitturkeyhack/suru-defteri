@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -73,7 +74,7 @@ class EkranTest {
         compose.onNodeWithText("Kapıda say").performClick()
         waitText("Kameraya geç")
         shot("03_kapi_kurulum")
-        compose.onNodeWithText("Kameraya geç").performClick()
+        compose.onNodeWithText("Kameraya geç").performScrollTo().performClick()
         Thread.sleep(3000)
         shot("04a_kapida_say_acilis")
         waitText("Sayımı bitir", 30_000)
@@ -82,7 +83,7 @@ class EkranTest {
         compose.onNodeWithText("Sayımı bitir").performClick()
         waitText("Sayım bitti")
         shot("05_sonuc")
-        compose.onNodeWithText("Kaydet").performClick()
+        compose.onNodeWithText("Kaydet").performScrollTo().performClick()
         waitText("SON SAYIMLAR")
         shot("06_ana_ekran_kayitli")
 
