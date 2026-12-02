@@ -82,10 +82,9 @@ jobs:
           path: apk
       - name: Test videosu (ICAERUS, CC BY 4.0, uçuş 12 — 38 koyun geçiyor)
         run: |
-          sudo apt-get install -y -qq ffmpeg > /dev/null
           curl -sL -o s.zip "https://zenodo.org/api/records/12094356/files/Sheep_video_annotations_datasets.zip/content"
           unzip -q -j s.zip "depot_zenodo_2_annotations/Videos/crop_23.11.23-12.MP4" -d .
-          ffmpeg -v error -i crop_23.11.23-12.MP4 -vf scale=960:-2 -c:v libx264 -crf 23 -an kapi_test.mp4
+          mv crop_23.11.23-12.MP4 kapi_test.mp4
           cp apk/debug/app-debug.apk apk/androidTest/debug/app-debug-androidTest.apk . 2>/dev/null || find apk -name "*.apk" -exec cp {} . \;
           ls -la *.apk kapi_test.mp4
       - name: Sanal telefonda test
