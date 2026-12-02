@@ -84,7 +84,7 @@ class EkranTest {
         waitText("Sayım bitti")
         shot("05_sonuc")
         compose.onNodeWithText("Kaydet").performScrollTo().performClick()
-        waitText("SON SAYIMLAR")
+        waitText("Son sayım")
         shot("06_ana_ekran_kayitli")
 
         // Veri topla
