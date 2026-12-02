@@ -1,0 +1,49 @@
+name: Yandan modelini eğit (sürüye özel)
+
+# Elle başlatılır. Veri: egitim-verisi dalındaki yandan_ds.zip (sürünün kendi videolarından).
+# Çıktı: koyun.pt (YOLO11s-seg ince ayar) — Actions sayfasında "koyun-model" olarak indirilir.
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Eğitim turu"
+        default: "40"
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Kütüphaneler
+        run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q ultralytics
+      - name: Veriyi al
+        run: |
+          git fetch --depth 1 origin egitim-verisi
+          git show origin/egitim-verisi:yandan_ds.zip > yandan_ds.zip
+          mkdir -p yandan_ds && unzip -q yandan_ds.zip -d yandan_ds
+          printf "path: %s\ntrain: images/train\nval: images/val\nnames:\n  0: koyun\n" "$PWD/yandan_ds" > yandan_ds/data.yaml
+          ls yandan_ds/images/train | wc -l
+      - name: Eğit
+        run: |
+          python - <<'PY'
+          from ultralytics import YOLO
+          import shutil
+          r = YOLO("yolo11s-seg.pt").train(
+              data="yandan_ds/data.yaml", epochs=int("${{ github.event.inputs.epochs }}"), imgsz=640, batch=16,
+              freeze=10, patience=12, device="cpu", workers=4, plots=False,
+              fliplr=0.5, scale=0.4, hsv_v=0.4, mosaic=1.0, close_mosaic=8,
+              project="egitim", name="yandan", exist_ok=True)
+          shutil.copy(f"{r.save_dir}/weights/best.pt", "koyun.pt")
+          m = YOLO("koyun.pt").val(data="yandan_ds/data.yaml", device="cpu", plots=False)
+          print(f"SONUC maske mAP50={m.seg.map50:.3f} kutu mAP50={m.box.map50:.3f}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koyun-model
+          path: koyun.pt
